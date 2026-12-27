@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\Application\Admin;
+
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Clock\NativeClock;
+use Yiggle\Hive\Form\Domain\Model\FieldConfig;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+use Yiggle\Hive\Submission\Application\Capacity\CapacityService;
+use Yiggle\Hive\Submission\Domain\Model\FormCapacities;
+use Yiggle\Hive\Submission\Domain\Model\ItemReference;
+use Yiggle\Hive\Submission\Domain\Repository\ReservationRepositoryInterface;
+
+/**
+ * Taken counts paid and free submissions; waiting counts places held for an open payment.
+ *
+ * @internal
+ * @phpstan-type Usage array<string, array{taken: int, waiting: int}>
+ */
+final readonly class OptionPlaces
+{
+    public function __construct(
+        private CapacityService $capacity,
+        private ReservationRepositoryInterface $reservations,
+        private ClockInterface $clock = new NativeClock(),
+    ) {
+    }
+
+    /**
+     * Fields inside a repeatable group per group step field uuid and row field name.
+     *
+     * @return array{fields: array<string, Usage>, rows: array<string, array<string, Usage>>}
+     */
+    public function of(FormInterface $form): array
+    {
+        $usage = [
+            'fields' => [],
+            'rows' => [],
+        ];
+        $places = $this->capacity->optionPlaces($form);
+        if ($places === []) {
+            return $usage;
+        }
+        $waiting = $this->reservations->waitingByItem(ItemReference::formPrefix($form->getUuid()), \DateTimeImmutable::createFromInterface($this->clock->now()));
+
+        foreach ($form->getSteps() as $step) {
+            foreach ($step->getStepFields() as $stepField) {
+                $field = $stepField->getField();
+                $usage['fields'][$stepField->getUuid()] = $this->usage($places, $waiting, $form->getUuid(), $step->getUuid(), $field->getName(), $field->getConfig());
+                $usage['rows'][$stepField->getUuid()] = $this->rowUsage($places, $waiting, $form->getUuid(), $step->getUuid(), $field->getName(), $field->getConfig());
+            }
+        }
+
+        return [
+            'fields' => array_filter($usage['fields']),
+            'rows' => array_filter($usage['rows']),
+        ];
+    }
+
+    /**
+     * @param array<string, array{item: ItemReference, capacity: int, taken: int}> $places
+     * @param array<string, int> $waiting
+     * @param array<mixed> $config the repeatable group's
+     *
+     * @return array<string, Usage> per row field name
+     */
+    private function rowUsage(array $places, array $waiting, string $formUuid, string $stepUuid, string $group, array $config): array
+    {
+        $usage = [];
+        foreach (FieldConfig::of($config)->namedRowFields() as $name => $rowField) {
+            $options = $this->usage($places, $waiting, $formUuid, $stepUuid, FormCapacities::rowField($group, $name), $rowField);
+            if ($options !== []) {
+                $usage[$name] = $options;
+            }
+        }
+
+        return $usage;
+    }
+
+    /**
+     * @param array<string, array{item: ItemReference, capacity: int, taken: int}> $places
+     * @param array<string, int> $waiting
+     * @param array<mixed> $config
+     *
+     * @return Usage
+     */
+    private function usage(array $places, array $waiting, string $formUuid, string $stepUuid, string $fieldKey, array $config): array
+    {
+        $usage = [];
+        foreach (\is_array($config['options'] ?? null) ? $config['options'] : [] as $option) {
+            if (! \is_array($option) || ! \is_scalar($option['value'] ?? null)) {
+                continue;
+            }
+            $value = (string) $option['value'];
+            $reference = ItemReference::option($formUuid, $stepUuid, $fieldKey, $value)->value;
+            if (! isset($places[$reference])) {
+                continue;
+            }
+            $held = min($waiting[$reference] ?? 0, $places[$reference]['taken']);
+            $usage[$value] = [
+                'taken' => $places[$reference]['taken'] - $held,
+                'waiting' => $held,
+            ];
+        }
+
+        return $usage;
+    }
+}

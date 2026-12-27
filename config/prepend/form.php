@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Yiggle\Hive\Form\Application\Admin\FormAdminKeys;
+use Yiggle\Hive\Form\Application\Admin\FormAdminPermissions;
+use Yiggle\Hive\Form\Domain\Model\Form;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+
+return static function (ContainerBuilder $builder): void {
+    $builder->prependExtensionConfig('doctrine', [
+        'orm' => [
+            // Other parts of the bundle, and yours, relate to the interface.
+            'resolve_target_entities' => [
+                FormInterface::class => Form::class,
+            ],
+            'mappings' => [
+                'YiggleHiveBundleForm' => [
+                    'is_bundle' => false,
+                    'type' => 'attribute',
+                    'dir' => \dirname(__DIR__, 2) . '/src/Form/Domain/Model',
+                    'prefix' => 'Yiggle\Hive\Form\Domain\Model',
+                ],
+            ],
+        ],
+    ]);
+
+    if ($builder->hasExtension('sulu_search')) {
+        $builder->prependExtensionConfig('sulu_search', [
+            'admin' => [
+                'resources' => [
+                    FormAdminKeys::RESOURCE_KEY => [
+                        'name' => 'yiggle_hive.form.forms',
+                        'icon' => 'su-forms',
+                        'route' => [
+                            'name' => FormAdminKeys::EDIT_VIEW,
+                            'resultToRoute' => [
+                                'resourceId' => 'id',
+                            ],
+                        ],
+                        'securityContext' => FormAdminPermissions::SECURITY_CONTEXT,
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    if (! $builder->hasExtension('sulu_admin')) {
+        return;
+    }
+
+    $builder->prependExtensionConfig('sulu_admin', [
+        'field_type_options' => [
+            'selection' => [
+                'hive_form_selection' => [
+                    'default_type' => 'list_overlay',
+                    'resource_key' => FormAdminKeys::RESOURCE_KEY,
+                    'types' => [
+                        'list_overlay' => [
+                            'adapter' => 'table',
+                            'list_key' => FormAdminKeys::LIST_KEY,
+                            'display_properties' => ['title'],
+                            'icon' => 'su-forms',
+                            'label' => 'yiggle_hive.commerce.discount_codes.forms_label',
+                            'overlay_title' => 'yiggle_hive.select_form',
+                        ],
+                    ],
+                ],
+            ],
+            'single_selection' => [
+                'single_hive_form_selection' => [
+                    'default_type' => 'list_overlay',
+                    'resource_key' => FormAdminKeys::RESOURCE_KEY,
+                    'view' => [
+                        'name' => FormAdminKeys::EDIT_VIEW,
+                        'result_to_view' => [
+                            'id' => 'id',
+                            'title' => 'title',
+                        ],
+                    ],
+                    'types' => [
+                        'list_overlay' => [
+                            'adapter' => 'table',
+                            'list_key' => FormAdminKeys::LIST_KEY,
+                            'display_properties' => ['title'],
+                            'icon' => 'su-forms',
+                            'overlay_title' => 'yiggle_hive.select_form',
+                            'empty_text' => 'yiggle_hive.no_form_selected',
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        'resources' => [
+            FormAdminKeys::RESOURCE_KEY => [
+                'routes' => [
+                    'list' => 'hive_forms_list',
+                    'detail' => 'hive_forms_detail',
+                ],
+                // Read by Sulu's permissions tab.
+                'security_context' => FormAdminPermissions::SECURITY_CONTEXT,
+                'security_class' => Form::class,
+            ],
+        ],
+    ]);
+};

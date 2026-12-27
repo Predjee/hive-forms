@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Application\Publishing;
+
+use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
+use Yiggle\Hive\Form\Application\Validation\InvalidFormDefinition;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+
+/**
+ * Such as a form paid online without a payment provider that is ready. Asked after a settings save, on the saved state.
+ *
+ * @api
+ */
+#[AutoconfigureTag]
+interface PublishBlockerInterface
+{
+    /**
+     * @param bool $goingOnline whether this save takes the form online, or keeps an online form online
+     * @return InvalidFormDefinition|null the error to show at the setting that caused it, null when visitors can finish
+     */
+    public function blocks(FormInterface $form, bool $goingOnline): ?InvalidFormDefinition;
+}

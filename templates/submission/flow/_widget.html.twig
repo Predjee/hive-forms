@@ -1,0 +1,27 @@
+<div data-controller="yiggle--hive-bundle--step-focus" data-action="turbo:frame-render->yiggle--hive-bundle--step-focus#render">
+    {% if hive_fills_in_for_somebody(formId) %}
+        <p class="{{ hive_class('preview_banner') }}" role="status">
+            <strong>{{ 'yiggle_hive.submission.assisted.label'|trans({}, 'yiggle_hive') }}</strong>
+            {{ 'yiggle_hive.submission.assisted.notice'|trans({}, 'yiggle_hive') }}
+        </p>
+    {% endif %}
+    <turbo-frame id="hive-frame-{{ formId }}">
+        {% include '@YiggleHive/submission/flow/_widget_inner.html.twig' with {
+            hiveForm: hiveForm,
+            formId: formId,
+            form: form,
+            receipt: receipt,
+            isCompleted: isCompleted,
+            variantTemplate: variantTemplate,
+            showReceipt: showReceipt,
+            completionStatus: completionStatus|default(null),
+            retryToken: retryToken|default(null),
+            unavailable: unavailable|default(null),
+            leaveTo: leaveTo|default(null),
+            answers: answers|default(null),
+            reference: reference|default(null),
+            formAction: formAction|default(null)
+        } only %}
+    </turbo-frame>
+    <div class="hive-sr-only" aria-live="polite" data-yiggle--hive-bundle--step-focus-target="announcer"></div>
+</div>

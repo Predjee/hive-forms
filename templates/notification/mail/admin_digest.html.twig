@@ -1,0 +1,32 @@
+{%- extends '@YiggleHive/notification/mail/_layout.html.twig' -%}
+{%- trans_default_domain 'yiggle_hive' -%}
+{%- set title_gap = 12 -%}
+
+{% block hive_mail_intro %}
+    <p style="{{ s.lead }}">{{ 'yiggle_hive.mail.digest.intro'|trans({'%count%': count, '%from%': from|hive_datetime, '%until%': until|hive_datetime}) }}</p>
+    {% for note in notes|default([]) %}
+        <p style="{{ s.note }}">{{ note|trans }}</p>
+    {% endfor %}
+{% endblock %}
+
+{% block hive_mail_answers %}
+    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ s.list }}">
+        {% for entry in entries %}
+            <tr>
+                <td style="{{ s.list_key }}">{{ entry.reference }}</td>
+                <td style="{{ s.list_detail }}">{{ entry.completedAt ? entry.completedAt|hive_datetime : '' }}</td>
+                <td align="right" style="{{ s.list_action }}">
+                    {% if entry.url %}<a href="{{ entry.url }}" style="{{ s.link_strong }}">{{ 'yiggle_hive.mail.digest.open'|trans }}</a>{% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+    </table>
+{% endblock %}
+
+{% block hive_mail_footer %}
+    {% if branding.footerText|default(null) %}
+        {{ branding.footerText|nl2br }}
+    {% else %}
+        &copy; {{ "now"|date("Y") }} {{ senderName }}
+    {% endif %}
+{% endblock %}

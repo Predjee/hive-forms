@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\Application\Completion;
+
+/**
+ * Free of HTTP concerns.
+ *
+ * @internal
+ */
+final readonly class HeldResult
+{
+    private function __construct(
+        public HeldResultType $type,
+        public ?CompletionStatus $status = null,
+        public ?CompletionSummary $summary = null,
+        public ?string $retryToken = null,
+        public ?string $redirectUrl = null,
+    ) {
+    }
+
+    public static function notFound(): self
+    {
+        return new self(HeldResultType::NotFound);
+    }
+
+    public static function forbidden(): self
+    {
+        return new self(HeldResultType::Forbidden);
+    }
+
+    public static function soldOut(): self
+    {
+        return new self(HeldResultType::SoldOut);
+    }
+
+    public static function redirect(string $url): self
+    {
+        return new self(HeldResultType::Redirect, redirectUrl: $url);
+    }
+
+    public static function show(CompletionStatus $status, ?CompletionSummary $summary, ?string $retryToken): self
+    {
+        return new self(HeldResultType::Show, $status, $summary, $retryToken);
+    }
+}

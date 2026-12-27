@@ -1,0 +1,53 @@
+{%- trans_default_domain 'yiggle_hive' -%}
+{{ mailTitle|default(hiveForm.title) }}
+
+{% if forOrganisation|default(false) and overLimitPlaces|default(0) > 0 %}{{ 'yiggle_hive.mail.over_limit'|trans({'%count%': overLimitPlaces}) }}
+
+{% endif %}
+{% if forOrganisation|default(false) and overLimitItems|default(0) > 0 %}{{ 'yiggle_hive.mail.over_limit_items'|trans({'%count%': overLimitItems}) }}
+
+{% endif %}
+{{- hive_mail_parts('warning', 'txt') -}}
+{% if introPlain|default('') %}{{ introPlain }}
+
+{% endif %}
+{{- hive_mail_parts('notice', 'txt') }}{{ hive_mail_parts('action', 'txt') }}{{ hive_mail_parts('link', 'txt') -}}
+{%- if showData and fields|length > 0 %}{{ 'yiggle_hive.mail.summary_title'|trans }}
+{% for field in fields %}
+{% if field.value is iterable and field.value is not empty and field.value|first is iterable %}
+{{ field.label }}:
+{% for row in field.value %}
+{% for subField in row %}  - {{ subField.label }}: {{ subField.value|default('-') }}
+{% endfor %}
+{% endfor %}
+{% elseif field.files|default(null) is not null %}
+{{ field.label }}: {{ field.files is empty ? '-' : field.files|map(file => file.name ~ (file.url ? ' (' ~ file.url ~ ')'))|join(', ') }}
+{% else %}
+{{ field.label }}: {{ field.value is empty ? '-' : field.value }}
+{% endif %}
+{% endfor %}
+
+{% endif %}
+{%- set about = hive_mail_parts('reference', 'txt') %}
+{%- if receipt or about is not empty %}{{ 'yiggle_hive.mail.receipt_title'|trans }}
+{% if receipt %}
+{% for line in receipt.ungroupedLines %}{{ line.title }}: {{ line.amountMinor|hive_money(receipt.currency|default(currency|default('EUR'))) }}
+{% endfor %}
+{% for group in receipt.groupedLines %}{{ group.title }}
+{% for item in group.items %}{% for line in item.lines %}  {{ item.title }} {{ line.title }}: {{ line.amountMinor|hive_money(receipt.currency|default(currency|default('EUR'))) }}
+{% endfor %}{% endfor %}
+{% endfor %}
+{% if receipt.hasVat and receipt.buyer.business %}{{ 'yiggle_hive.form.receipt.subtotal'|trans({'%name%': ('yiggle_hive.tax.in_sentence.' ~ receipt.taxName)|trans}) }}: {{ receipt.subtotalMinor|hive_money(receipt.currency) }}
+{% for row in receipt.vatBreakdown %}{{ hive_tax_label(row) }}: {{ row.taxMinor|hive_money(receipt.currency) }}
+{% endfor %}{% endif %}{% if receipt.hasVat and receipt.notesReverseCharge %}{{ 'yiggle_hive.form.order_summary.reverse_charge_note'|trans({}, 'yiggle_hive') }}
+{% endif %}
+{{ 'yiggle_hive.mail.total'|trans }}: {{ receipt.totalMinor|hive_money(receipt.currency|default(currency|default('EUR'))) }}
+{% if receipt.hasVat and not receipt.buyer.business %}{% for row in receipt.taxIncludedRows %}{{ hive_tax_included(row, receipt.currency) }}
+{% endfor %}{% endif %}{% endif %}
+{{ 'yiggle_hive.mail.reference'|trans }}: {{ reference }}
+{{ about }}
+
+{% endif %}
+--
+{% if branding.footerText|default(null) %}{{ branding.footerText }}{% else %}© {{ "now"|date("Y") }} {{ senderName|default(hiveForm.mailSettings.fromName) }}{% endif %}
+

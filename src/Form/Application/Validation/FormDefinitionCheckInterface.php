@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Application\Validation;
+
+use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+
+/**
+ * Such as the payment setup.
+ *
+ * @api
+ */
+#[AutoconfigureTag]
+interface FormDefinitionCheckInterface
+{
+    /**
+     * @return list<string>
+     */
+    public function problems(FormInterface $form): array;
+}

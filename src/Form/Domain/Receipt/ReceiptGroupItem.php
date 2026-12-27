@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Domain\Receipt;
+
+/**
+ * @api
+ */
+final readonly class ReceiptGroupItem
+{
+    /**
+     * @param ReceiptLine[] $lines
+     */
+    public function __construct(
+        public string $title,
+        public array $lines,
+    ) {
+    }
+
+    public function withLine(ReceiptLine $line): self
+    {
+        return new self($this->title, [...$this->lines, $line]);
+    }
+}

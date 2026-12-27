@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Domain\Condition;
+
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+
+/**
+ * @api
+ * @use-only
+ */
+interface ConditionEvaluatorInterface
+{
+    /**
+     * @param array<string, array<string, mixed>> $answers
+     */
+    public function isSatisfied(ConditionSet $conditions, array $answers): bool;
+
+    /**
+     * @param array<string, array<string, mixed>> $submittedData
+     */
+    public function visibleFields(FormInterface $form, array $submittedData): VisibilityMap;
+
+    /**
+     * Rules may use `ConditionFieldReference::CURRENT_ROW`.
+     *
+     * @param array<mixed> $rowFields the group's `rowFields` config
+     * @param array<string, mixed> $row
+     * @param array<string, array<string, mixed>> $answers visible answers outside the row
+     * @return array<string, bool>
+     */
+    public function visibleRowFields(array $rowFields, array $row, array $answers): array;
+
+    /**
+     * @param array<string, mixed> $config
+     * @param array<string, array<string, mixed>> $answers
+     * @return list<string>
+     */
+    public function hiddenOptionValues(array $config, array $answers): array;
+}

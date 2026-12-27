@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\UserInterface\Controller\Admin;
+
+use Sulu\Component\Rest\Exception\ReferencingResourcesFoundExceptionInterface;
+use Sulu\Component\Security\Authorization\PermissionTypes;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Translation\TranslatorInterface;
+use Yiggle\Hive\Form\Application\Admin\FormAdminKeys;
+use Yiggle\Hive\Form\Application\Admin\FormAdminPermissions;
+use Yiggle\Hive\Form\Application\Admin\FormAggregateInput;
+use Yiggle\Hive\Form\Application\Admin\FormNotFound;
+use Yiggle\Hive\Form\Application\Admin\FormReferencesInterface;
+use Yiggle\Hive\Form\Application\Admin\FormRevisionConflict;
+use Yiggle\Hive\Form\Application\Admin\GrantedForms;
+use Yiggle\Hive\Form\Application\Admin\Message\CreateFormMessage;
+use Yiggle\Hive\Form\Application\Admin\Message\ModifyFormMessage;
+use Yiggle\Hive\Form\Application\Admin\Message\RemoveFormMessage;
+use Yiggle\Hive\Form\Application\Admin\Settings\FormSettingsSections;
+use Yiggle\Hive\Form\Application\Admin\Settings\SettingsAccessDenied;
+use Yiggle\Hive\Form\Application\Admin\Version\SaveAs;
+use Yiggle\Hive\Form\Application\Kind\DefaultFormKind;
+use Yiggle\Hive\Form\Application\Template\FormTemplates;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+use Yiggle\Hive\Form\Domain\Repository\FormRepositoryInterface;
+use Yiggle\Hive\Form\UserInterface\Admin\Resource\FormResource;
+use Yiggle\Hive\Form\UserInterface\Admin\Resource\FormSettingsResource;
+use Yiggle\Hive\Shared\Application\Admin\Security\RequiresPermission;
+use Yiggle\Hive\Shared\UserInterface\Admin\AdminCommands;
+
+/**
+ * Writes go as messages over `sulu_message_bus`, like Sulu's own admin controllers.
+ *
+ * @internal
+ */
+#[Route('/admin/api/hive/forms')]
+final class FormAdminController extends AbstractController
+{
+    public function __construct(
+        private readonly FormRepositoryInterface $forms,
+        private readonly AdminCommands $commands,
+        private readonly FormSettingsSections $sections,
+        private readonly FormReferencesInterface $references,
+        private readonly TranslatorInterface $translator,
+        private readonly GrantedForms $grantedForms,
+    ) {
+    }
+
+    /**
+     * Named for SuluSecurityListener to map POST requests to the ADD permission.
+     */
+    #[Route('', name: 'hive_forms_create', methods: ['POST'])]
+    #[RequiresPermission(FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::ADD)]
+    public function postAction(Request $request, #[MapRequestPayload] FormAggregateInput $input): JsonResponse
+    {
+        $form = $this->write(new CreateFormMessage($input, $request->toArray(), $request->query->getString('kind', DefaultFormKind::KEY), $request->getPayload()->getString('template', FormTemplates::BLANK)));
+
+        return $this->json($this->resource($form), 201);
+    }
+
+    #[Route('/{id}', name: 'hive_forms_detail', methods: ['GET'])]
+    #[RequiresPermission(FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::VIEW)]
+    public function getOne(string $id): JsonResponse
+    {
+        $this->grantedForms->require($id, FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::VIEW);
+        $form = $this->forms->findWithStructure($id);
+        if (! $form) {
+            return $this->json([
+                'message' => 'Not found',
+            ], 404);
+        }
+
+        return $this->json($this->resource($form));
+    }
+
+    #[Route('/{id}', name: 'hive_forms_update', methods: ['PUT'])]
+    #[RequiresPermission(FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::EDIT)]
+    public function update(Request $request, string $id, #[MapRequestPayload] FormAggregateInput $input): JsonResponse
+    {
+        $this->grantedForms->require($id, FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::EDIT);
+        try {
+            $form = $this->write(new ModifyFormMessage($id, $input, $request->toArray(), SaveAs::tryFrom($request->query->getString('action'))));
+        } catch (FormNotFound) {
+            return $this->json([
+                'message' => 'Not found',
+            ], 404);
+        } catch (FormRevisionConflict) {
+            return $this->conflict($request);
+        }
+
+        return $this->json($this->resource($form));
+    }
+
+    /**
+     * A form still embedded in pages answers 409 with Sulu's referencing resources payload; the admin's "delete
+     * anyway?" dialog repeats the request with `force=true`.
+     */
+    #[Route('/{id}', name: 'hive_forms_delete', methods: ['DELETE'])]
+    #[RequiresPermission(FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::DELETE)]
+    public function delete(Request $request, string $id): JsonResponse
+    {
+        $this->grantedForms->require($id, FormAdminPermissions::SECURITY_CONTEXT, PermissionTypes::DELETE);
+        if (! $request->query->getBoolean('force')) {
+            $referencing = $this->references->referencingResources($id);
+            if ($referencing !== []) {
+                return $this->json([
+                    'code' => ReferencingResourcesFoundExceptionInterface::EXCEPTION_CODE_REFERENCING_RESOURCES_FOUND,
+                    'message' => \sprintf('Found %d referencing resources.', \count($referencing)),
+                    'resource' => [
+                        'id' => $id,
+                        'resourceKey' => FormAdminKeys::RESOURCE_KEY,
+                        'title' => $this->forms->findByUuid($id)?->getTitle(),
+                    ],
+                    'referencingResources' => $referencing,
+                    'referencingResourcesCount' => \count($referencing),
+                ], 409);
+            }
+        }
+
+        $this->commands->send(new RemoveFormMessage($id));
+
+        return $this->json(null, 204);
+    }
+
+    /**
+     * Sulu's middleware rethrows handler exceptions unwrapped and flushes once the handler succeeded.
+     */
+    private function resource(FormInterface $form): FormResource
+    {
+        return FormResource::fromEntity($form, FormSettingsResource::of($this->sections, $form));
+    }
+
+    private function write(CreateFormMessage|ModifyFormMessage $message): FormInterface
+    {
+        try {
+            return $this->commands->write($message, FormInterface::class);
+        } catch (SettingsAccessDenied $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        }
+    }
+
+    /**
+     * Not Sulu's "has changed" code 1102: its dialog offers to overwrite the other editor's changes.
+     */
+    private function conflict(Request $request): JsonResponse
+    {
+        $message = $this->translator->trans('yiggle_hive.form.revision_conflict', [], 'admin', $request->getLocale());
+
+        return $this->json([
+            'message' => $message,
+            'detail' => $message,
+        ], 409);
+    }
+}

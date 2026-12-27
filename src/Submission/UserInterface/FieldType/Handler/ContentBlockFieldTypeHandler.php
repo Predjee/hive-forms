@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\UserInterface\FieldType\Handler;
+
+use Symfony\Component\Translation\LocaleSwitcher;
+use Yiggle\Hive\Form\Application\Media\MediaUrlResolverInterface;
+use Yiggle\Hive\Form\Domain\FieldType\AbstractFieldTypeHandler;
+use Yiggle\Hive\Form\Domain\FieldType\AsFieldType;
+use Yiggle\Hive\Form\Domain\FieldType\CoreFieldType;
+use Yiggle\Hive\Form\Domain\FieldType\FieldSetting;
+use Yiggle\Hive\Form\Domain\Model\FieldConfig;
+use Yiggle\Hive\Submission\UserInterface\FieldType\WebsiteFieldTypeInterface;
+use Yiggle\Hive\Submission\UserInterface\Form\Type\ContentBlockType;
+
+/**
+ * @internal Built-in field type handler.
+ */
+#[AsFieldType(self::KEY)]
+final class ContentBlockFieldTypeHandler extends AbstractFieldTypeHandler implements WebsiteFieldTypeInterface
+{
+    public const string KEY = CoreFieldType::CONTENT_BLOCK;
+
+    public function __construct(
+        private readonly LocaleSwitcher $locales,
+        private readonly ?MediaUrlResolverInterface $media = null,
+    ) {
+    }
+
+    #[\Override]
+    public function takesAnswers(): bool
+    {
+        return false;
+    }
+
+    #[\Override]
+    public function getSymfonyType(): string
+    {
+        return ContentBlockType::class;
+    }
+
+    #[\Override]
+    public function getSupportedConditionOperators(): array
+    {
+        return [];
+    }
+
+    #[\Override]
+    public function getSuluProperties(): array
+    {
+        return FieldSetting::list(
+            FieldSetting::of('text_editor', 'content', 'yiggle_hive.form.field.content_block.content')->colspan(12),
+            FieldSetting::of('single_media_selection', 'image', 'yiggle_hive.form.field.content_block.image')->colspan(6)->param('types', 'image'),
+            FieldSetting::textLine('imageAlt', 'yiggle_hive.form.field.content_block.image_alt')->colspan(6),
+            FieldSetting::checkbox('showLabel', 'yiggle_hive.form.field.content_block.show_label')->colspan(6),
+            FieldSetting::checkbox('folded', 'yiggle_hive.form.field.content_block.folded')->colspan(6),
+        );
+    }
+
+    #[\Override]
+    public function getConstraints(array $config): array
+    {
+        return [];
+    }
+
+    #[\Override]
+    public function buildSymfonyOptions(array $config): array
+    {
+        $image = FieldConfig::of($config)->get('image');
+        $mediaId = \is_array($image) && \is_int($image['id'] ?? null) ? $image['id'] : null;
+        $locale = $this->locales->getLocale();
+
+        return [
+            'content' => FieldConfig::of($config)->nullableString('content'),
+            'image_url' => $mediaId !== null ? $this->media?->resolve($mediaId, $locale) : null,
+            'image_alt' => FieldConfig::of($config)->string('imageAlt'),
+            'show_label' => FieldConfig::of($config)->bool('showLabel'),
+            'folded' => FieldConfig::of($config)->bool('folded'),
+        ];
+    }
+
+    #[\Override]
+    public function getAdminIcon(): string
+    {
+        return 'su-newspaper';
+    }
+
+    #[\Override]
+    public function getAdminCategory(): string
+    {
+        return self::CATEGORY_CONTENT;
+    }
+}

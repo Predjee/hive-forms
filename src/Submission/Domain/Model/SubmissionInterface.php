@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\Domain\Model;
+
+use Yiggle\Hive\Form\Domain\Definition\FormDefinition;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+
+/**
+ * The changes are the bundle's own and `@internal`; only the bundle implements this interface, so a minor release may
+ * add methods.
+ *
+ * @api
+ * @use-only
+ */
+interface SubmissionInterface
+{
+    public function getUuid(): string;
+
+    /**
+     * Such as `K7M4-Q2XP`; unique, unlike the UUID meant for people.
+     */
+    public function getReference(): string;
+
+    public function getForm(): FormInterface;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getData(): array;
+
+    public function getCreatedAt(): \DateTimeImmutable;
+
+    public function getStatus(): SubmissionStatus;
+
+    public function getCompletedAt(): ?\DateTimeImmutable;
+
+    public function getTotalAmountMinor(): ?int;
+
+    public function getCurrency(): string;
+
+    public function getTotalAmount(): ?string;
+
+    /**
+     * Its origin is used for links in mails.
+     */
+    public function getReturnUrl(): ?string;
+
+    /**
+     * Since when a submission awaiting an external step (such as a payment) holds its place; null until that step
+     * starts, when the creation moment counts.
+     */
+    public function getHoldStartedAt(): ?\DateTimeImmutable;
+
+    public function getHandledAt(): ?\DateTimeImmutable;
+
+    public function getInternalNote(): ?string;
+
+    /**
+     * The user id of the editor who filled it in for somebody else.
+     */
+    public function getEnteredBy(): ?int;
+
+    /**
+     * Also after the form changed.
+     */
+    public function getDefinition(): FormDefinition;
+
+    /**
+     * Rebuilt from the form at the upgrade to 0.6, for a submission placed before.
+     */
+    public function isDefinitionReconstructed(): bool;
+
+    public function answeredForm(?FormInterface $live = null): FormInterface;
+
+    /**
+     * @internal
+     *
+     * @param array<string, mixed> $data
+     */
+    public function recordAnswers(array $data, SearchText $searchText, AnswerKeys $answerKeys): void;
+
+    /**
+     * @internal
+     */
+    public function price(int $totalAmountMinor, string $currency): void;
+
+    /**
+     * @internal
+     */
+    public function returnTo(?string $returnUrl): void;
+
+    public function awaitPayment(): void;
+
+    /**
+     * Stamps `completedAt` the first time.
+     */
+    public function complete(): void;
+
+    /**
+     * The record and its answers stay.
+     *
+     * @internal
+     */
+    public function cancel(): void;
+
+    /**
+     * Such as when a new payment attempt starts.
+     */
+    public function startHold(\DateTimeImmutable $at): void;
+
+    /**
+     * @internal
+     *
+     * @throws FollowUpIsOff
+     */
+    public function markHandled(\DateTimeImmutable $at): void;
+
+    /**
+     * @throws FollowUpIsOff
+     */
+    public function markUnhandled(): void;
+
+    /**
+     * @internal
+     */
+    public function writeNote(?string $note): void;
+
+    /**
+     * @internal
+     */
+    public function anonymize(): void;
+}

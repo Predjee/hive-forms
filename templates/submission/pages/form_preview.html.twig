@@ -1,0 +1,13 @@
+{#- Editor preview of a form outside a Sulu website, rendered inside yiggle_hive.theme.page_template (your site layout, with a "body" block) when set. -#}
+{% extends hive_page_template() ?? '@YiggleHive/shared/pages/_standalone.html.twig' %}
+{% trans_default_domain 'yiggle_hive' %}
+
+{% block title %}{{ 'yiggle_hive.submission.preview.title'|trans({ '%title%': hiveForm.title }) }}{% endblock %}
+
+{% block body %}
+{% set brand = hive_brand(hiveForm) %}
+{% if brand %}<link rel="stylesheet" href="{{ brand.url }}">{% endif %}
+<main class="{{ hive_class('page') }}"{% if brand %} data-hive-brand="{{ brand.scope }}"{% endif %}>
+    {% include '@YiggleHive/submission/pages/_preview.html.twig' %}
+</main>
+{% endblock %}

@@ -1,0 +1,124 @@
+{%- extends '@YiggleHive/notification/mail/_layout.html.twig' -%}
+
+{% block hive_mail_intro %}
+    {{ hive_mail_parts('warning') }}
+    {% if forOrganisation|default(false) and overLimitPlaces|default(0) > 0 %}
+        <p style="{{ s.notice }}">{{ 'yiggle_hive.mail.over_limit'|trans({'%count%': overLimitPlaces}, 'yiggle_hive') }}</p>
+    {% endif %}{% if forOrganisation|default(false) and overLimitItems|default(0) > 0 %}
+        <p style="{{ s.notice }}">{{ 'yiggle_hive.mail.over_limit_items'|trans({'%count%': overLimitItems}, 'yiggle_hive') }}</p>
+    {% endif %}
+    {% if introText %}
+        <p style="{{ s.intro }}">{{ introText|sanitize_html('yiggle_hive.admin_html') }}</p>
+    {% endif %}
+    {{ hive_mail_parts('notice') }}
+{% endblock %}
+
+{% block hive_mail_actions %}
+    {{ hive_mail_parts('action') }}{{ hive_mail_parts('link') }}
+{% endblock %}
+
+{% block hive_mail_answers %}
+    {% if showData and fields|length > 0 %}
+        <p style="{{ s.section_title }}">{{ 'yiggle_hive.mail.summary_title'|trans({}, 'yiggle_hive') }}</p>
+        {% for field in fields %}
+            {% if field.value is iterable and field.value is not empty and field.value|first is iterable %}
+                <div style="{{ s.group }}">
+                    <div style="{{ s.group_label }}">{{ field.label }}</div>
+                    {% for row in field.value %}
+                        <div style="{{ s.group_row }}">
+                            {% for subField in row %}
+                                <div style="{{ s.group_field }}">
+                                    <div style="{{ s.group_field_label }}">{{ subField.label }}</div>
+                                    <div style="{{ s.group_field_value }}">{{ subField.value|default('-') }}</div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div style="{{ s.answer }}">
+                    <div style="{{ s.answer_label }}">{{ field.label }}</div>
+                    <div style="{{ s.answer_value }}">
+                        {% if field.files|default(null) is not null %}
+                            {% for file in field.files %}
+                                {% if file.url %}<a href="{{ file.url }}" style="{{ s.link }}">{{ file.name }}</a>{% else %}{{ file.name }}{% endif %}{% if not loop.last %}<br>{% endif %}
+                            {% else %}
+                                <em style="{{ s.empty }}">-</em>
+                            {% endfor %}
+                        {% elseif field.value is empty %}
+                            <em style="{{ s.empty }}">-</em>
+                        {% else %}
+                            {{ field.value|nl2br }}
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% endblock %}
+
+{% block hive_mail_receipt %}
+    {% set about = hive_mail_parts('reference') %}
+    {% if receipt or about is not empty %}
+        {% set money = receipt.currency|default(currency|default('EUR')) %}
+        <p style="{{ s.section_title }}">{{ 'yiggle_hive.mail.receipt_title'|trans({}, 'yiggle_hive') }}</p>
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ s.receipt }}">
+            {% if receipt %}
+                {% for line in receipt.ungroupedLines %}
+                    <tr>
+                        <td style="{{ s.receipt_line }}">
+                            {{ line.title }}
+                            {% if line.description %}<br><span style="{{ s.receipt_detail }}">{{ line.description }}</span>{% endif %}
+                        </td>
+                        <td align="right" style="{{ s.receipt_amount }}">{{ line.amountMinor|hive_money(money) }}</td>
+                    </tr>
+                {% endfor %}
+                {% for group in receipt.groupedLines %}
+                    <tr><td colspan="2" style="{{ s.receipt_group }}">{{ group.title }}</td></tr>
+                    {% for item in group.items %}
+                        {% for line in item.lines %}
+                            <tr>
+                                <td style="{{ s.receipt_item_line }}">
+                                    {% if loop.first %}<span style="{{ s.receipt_detail }}">{{ item.title }}</span><br>{% endif %}
+                                    {{ line.title }}
+                                    {% if line.description %}<span style="{{ s.receipt_detail }}"> – {{ line.description }}</span>{% endif %}
+                                </td>
+                                <td align="right" style="{{ s.receipt_item_amount }}">{{ line.amountMinor|hive_money(money) }}</td>
+                            </tr>
+                        {% endfor %}
+                    {% endfor %}
+                {% endfor %}
+                {% if receipt.hasVat and receipt.buyer.business %}
+                    <tr>
+                        <td style="{{ s.receipt_subtotal }}">{{ 'yiggle_hive.form.receipt.subtotal'|trans({'%name%': ('yiggle_hive.tax.in_sentence.' ~ receipt.taxName)|trans({}, 'yiggle_hive')}, 'yiggle_hive') }}</td>
+                        <td align="right" style="{{ s.receipt_subtotal_amount }}">{{ receipt.subtotalMinor|hive_money(receipt.currency) }}</td>
+                    </tr>
+                    {% for row in receipt.vatBreakdown %}
+                        <tr>
+                            <td style="{{ s.receipt_tax }}">{{ hive_tax_label(row) }}</td>
+                            <td align="right" style="{{ s.receipt_tax_amount }}">{{ row.taxMinor|hive_money(receipt.currency) }}</td>
+                        </tr>
+                    {% endfor %}
+                {% endif %}
+                {% if receipt.hasVat and receipt.notesReverseCharge %}
+                    <tr><td colspan="2" style="{{ s.receipt_tax }}">{{ 'yiggle_hive.form.order_summary.reverse_charge_note'|trans({}, 'yiggle_hive') }}</td></tr>
+                {% endif %}
+                <tr>
+                    <td style="{{ s.receipt_total }}">{{ 'yiggle_hive.mail.total'|trans({}, 'yiggle_hive') }}</td>
+                    <td align="right" style="{{ s.receipt_total_amount }}">{{ receipt.totalMinor|hive_money(money) }}</td>
+                </tr>
+                {% if receipt.hasVat and not receipt.buyer.business %}
+                    {% for row in receipt.taxIncludedRows %}
+                        <tr><td colspan="2" align="right" style="{{ s.receipt_included }}">{{ hive_tax_included(row, receipt.currency) }}</td></tr>
+                    {% endfor %}
+                {% endif %}
+            {% endif %}
+            <tr>
+                <td colspan="2" style="{{ s.receipt_reference }}">
+                    {{ 'yiggle_hive.mail.reference'|trans({}, 'yiggle_hive') }}: {{ reference }}
+                    {{ about }}
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+{% endblock %}

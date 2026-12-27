@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Notification\Infrastructure\Mail\Check;
+
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Yiggle\Hive\Notification\Domain\Model\SenderAddress;
+use Yiggle\Hive\Shared\Application\Check\CheckResult;
+use Yiggle\Hive\Shared\Application\Check\DashboardSetupCheckInterface;
+use Yiggle\Hive\Shared\Application\Check\SetupCheckParameters;
+
+/**
+ * @internal
+ */
+final readonly class MailerCheck implements DashboardSetupCheckInterface
+{
+    public const string PLACEHOLDER_SENDER = 'noreply@domain.tld';
+
+    /**
+     * @param array<string, string> $dsns transport name => DSN
+     * @param array{notifiers: array{email: array{default_from_email: string}}} $config
+     */
+    public function __construct(
+        #[Autowire(param: SetupCheckParameters::MAILER_DSNS)]
+        private array $dsns,
+        #[Autowire(param: 'yiggle_hive.config')]
+        private array $config,
+    ) {
+    }
+
+    #[\Override]
+    public function check(): array
+    {
+        return [$this->transport(), $this->sender()];
+    }
+
+    private function transport(): CheckResult
+    {
+        $label = 'Mailer transport';
+        if ($this->dsns === []) {
+            return CheckResult::error($label, 'No mailer configured; set framework.mailer.dsn (MAILER_DSN).');
+        }
+
+        // Only the scheme is shown: the rest of a DSN holds credentials.
+        $schemes = [];
+        foreach ($this->dsns as $name => $dsn) {
+            $schemes[$name] = strtolower(strtok($dsn, ':') ?: '');
+        }
+
+        $discarding = array_keys(array_filter($schemes, static fn (string $scheme): bool => $scheme === 'null'));
+        if ($discarding !== []) {
+            return CheckResult::warning($label, \sprintf('Transport "%s" uses null://, so mails are discarded; set MAILER_DSN to a real transport outside development.', implode('", "', $discarding)));
+        }
+
+        return CheckResult::ok($label, \sprintf('Configured (%s).', implode(', ', array_map(
+            static fn (string $name, string $scheme): string => $name . ': ' . $scheme . '://',
+            array_keys($schemes),
+            $schemes,
+        ))));
+    }
+
+    private function sender(): CheckResult
+    {
+        $label = 'Mail sender';
+        $from = $this->config['notifiers']['email']['default_from_email'];
+        if (trim((string) $from) === '') {
+            return CheckResult::warning($label, 'No default sender is set, so mails of forms without their own sender fail; set YIGGLE_HIVE_DEFAULT_FROM_EMAIL or yiggle_hive.notifiers.email.default_from_email.');
+        }
+        if (! SenderAddress::tryFrom((string) $from) instanceof SenderAddress) {
+            return CheckResult::error($label, \sprintf('The default sender "%s" is no address mails can be sent from, so forms without their own sender send no mail at all; set YIGGLE_HIVE_DEFAULT_FROM_EMAIL (or yiggle_hive.notifiers.email.default_from_email) to an address your mailer may send from.', $from));
+        }
+        if ($from === self::PLACEHOLDER_SENDER) {
+            return CheckResult::warning($label, \sprintf('The default sender is the placeholder "%s"; set YIGGLE_HIVE_DEFAULT_FROM_EMAIL (or yiggle_hive.notifiers.email.default_from_email) to an address your mailer may send from.', $from));
+        }
+
+        return CheckResult::ok($label, \sprintf('Mails are sent from "%s" unless a form sets its own sender.', $from));
+    }
+}

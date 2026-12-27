@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\UserInterface\FieldType\Handler;
+
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
+use Yiggle\Hive\Form\Domain\Condition\ConditionOperator;
+use Yiggle\Hive\Form\Domain\FieldType\AbstractFieldTypeHandler;
+use Yiggle\Hive\Form\Domain\FieldType\AsFieldType;
+use Yiggle\Hive\Form\Domain\FieldType\CoreFieldType;
+use Yiggle\Hive\Form\Domain\FieldType\FixedValueFieldTypeInterface;
+use Yiggle\Hive\Form\Domain\Model\FieldConfig;
+use Yiggle\Hive\Submission\UserInterface\FieldType\WebsiteFieldTypeInterface;
+
+/**
+ * A fixed value, or the value of the field's link parameter (for example the campaign source); a posted value is
+ * ignored.
+ *
+ * @internal
+ */
+#[AsFieldType(self::KEY)]
+final class HiddenFieldTypeHandler extends AbstractFieldTypeHandler implements WebsiteFieldTypeInterface, FixedValueFieldTypeInterface
+{
+    public const string KEY = CoreFieldType::HIDDEN;
+
+    #[\Override]
+    public function getSupportedConditionOperators(): array
+    {
+        return [...parent::getSupportedConditionOperators(), ConditionOperator::Contains];
+    }
+
+    #[\Override]
+    public function getSymfonyType(): string
+    {
+        return HiddenType::class;
+    }
+
+    #[\Override]
+    public function getSuluProperties(): array
+    {
+        return [
+            [
+                'name' => 'value',
+                'type' => 'text_line',
+                'meta' => [
+                    'title' => 'yiggle_hive.form.field.hidden.value',
+                ],
+                'colspan' => 6,
+            ],
+        ];
+    }
+
+    #[\Override]
+    public function buildSymfonyOptions(array $config): array
+    {
+        return [
+            'required' => false,
+        ];
+    }
+
+    #[\Override]
+    public function getConstraints(array $config): array
+    {
+        return [];
+    }
+
+    #[\Override]
+    public function prefillValue(array $config, string $raw): mixed
+    {
+        return $this->prefillText($raw);
+    }
+
+    #[\Override]
+    public function fixedValue(array $config): ?string
+    {
+        $value = FieldConfig::of($config)->nullableString('value');
+
+        return $value === null ? null : $this->prefillText($value);
+    }
+
+    #[\Override]
+    public function isAllowedInsideRepeatableGroup(): bool
+    {
+        return false;
+    }
+
+    #[\Override]
+    public function getAdminIcon(): string
+    {
+        return 'su-hide';
+    }
+
+    #[\Override]
+    public function getAdminCategory(): string
+    {
+        return self::CATEGORY_ADVANCED;
+    }
+
+    /**
+     * @return positive-int
+     */
+    #[\Override]
+    protected function maxLength(): int
+    {
+        return 255;
+    }
+}

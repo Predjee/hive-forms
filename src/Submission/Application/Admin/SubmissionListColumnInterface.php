@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\Application\Admin;
+
+use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
+use Yiggle\Hive\Submission\Domain\Model\SubmissionInterface;
+
+/**
+ * So other contexts can show their state there.
+ *
+ * @api
+ */
+#[AutoconfigureTag]
+interface SubmissionListColumnInterface
+{
+    /**
+     * One page at a time, so an implementation can load what it needs in one query.
+     *
+     * @param list<SubmissionInterface> $submissions
+     * @return array<string, array<string, scalar|null>> list fields by name, per submission uuid
+     */
+    public function columns(array $submissions, string $locale): array;
+}

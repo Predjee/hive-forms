@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Application\Locale;
+
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Translation\LocaleSwitcher;
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+
+/**
+ * So mails, receipts and webhook labels rendered outside the frontend request do not use the worker's or admin's
+ * locale.
+ *
+ * @internal
+ */
+final readonly class FormLocale implements FormLocaleInterface
+{
+    public function __construct(
+        private LocaleSwitcher $switcher,
+        #[Autowire(param: 'kernel.default_locale')]
+        private string $defaultLocale,
+    ) {
+    }
+
+    #[\Override]
+    public function of(?FormInterface $form): string
+    {
+        return $form?->getSubmissionSettings()->getLocale() ?? $this->defaultLocale;
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $callback
+     * @return T
+     */
+    #[\Override]
+    public function run(FormInterface $form, callable $callback): mixed
+    {
+        return $this->switcher->runWithLocale($this->of($form), static fn (): mixed => $callback());
+    }
+}

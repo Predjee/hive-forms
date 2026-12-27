@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Application\Kind;
+
+/**
+ * Forms store the key, so it must not change once forms of the kind exist.
+ *
+ * @api
+ */
+#[\Attribute(\Attribute::TARGET_CLASS)]
+final readonly class AsFormKind
+{
+    public const string TAG = 'yiggle_hive.form_kind';
+
+    public function __construct(
+        public string $key,
+    ) {
+    }
+}

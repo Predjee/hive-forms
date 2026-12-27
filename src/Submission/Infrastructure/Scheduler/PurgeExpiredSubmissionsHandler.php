@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\Infrastructure\Scheduler;
+
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Yiggle\Hive\Submission\Application\Message\PurgeExpiredSubmissions;
+use Yiggle\Hive\Submission\Domain\Repository\SavedAnswersRepositoryInterface;
+use Yiggle\Hive\Submission\Infrastructure\Doctrine\SubmissionPurger;
+
+/**
+ * @internal
+ */
+#[AsMessageHandler]
+final readonly class PurgeExpiredSubmissionsHandler
+{
+    public function __construct(
+        private SubmissionPurger $purger,
+        private LoggerInterface $logger,
+        private SavedAnswersRepositoryInterface $saved,
+        private ClockInterface $clock,
+        #[Autowire(param: 'yiggle_hive.retention.anonymize_paid')]
+        private bool $anonymizePaid = false,
+    ) {
+    }
+
+    public function __invoke(PurgeExpiredSubmissions $message): void
+    {
+        $result = $this->purger->purgeExpired($this->anonymizePaid);
+        $this->logger->info('Yiggle Hive: retention run finished.', $result);
+        $this->saved->removeExpired($this->clock->now());
+    }
+}

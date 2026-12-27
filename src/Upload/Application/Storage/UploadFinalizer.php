@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Upload\Application\Storage;
+
+use Yiggle\Hive\Form\Domain\Model\FormInterface;
+use Yiggle\Hive\Upload\Domain\Model\FileReference;
+
+/**
+ * @internal Moves the uploads of a finished form from temporary storage to the submission.
+ */
+final readonly class UploadFinalizer
+{
+    public const string FIELD_TYPE = 'file_upload';
+
+    public function __construct(
+        private FileStorageInterface $storage,
+    ) {
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $data visible answers, keyed by step uuid
+     * @return array<string, array<string, mixed>>
+     */
+    public function finalize(FormInterface $form, array $data, string $submissionUuid): array
+    {
+        foreach ($form->getSteps() as $step) {
+            foreach ($step->getStepFields() as $stepField) {
+                $field = $stepField->getField();
+                $name = $field->getName();
+                if ($field->getType() !== self::FIELD_TYPE || ! isset($data[$step->getUuid()][$name])) {
+                    continue;
+                }
+
+                $kept = array_filter(
+                    FileReference::listFrom($data[$step->getUuid()][$name]),
+                    fn (FileReference $file): bool => $this->storage->moveToSubmission($file->id, $submissionUuid),
+                );
+                $data[$step->getUuid()][$name] = array_values(array_map(static fn (FileReference $file): array => $file->toArray(), $kept));
+            }
+        }
+
+        return $data;
+    }
+}

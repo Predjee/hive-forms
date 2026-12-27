@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Submission\Application\Security;
+
+/**
+ * To build links in mails sent without a request.
+ *
+ * @api
+ */
+final class UrlOrigin
+{
+    public static function of(?string $url): ?string
+    {
+        $parts = parse_url((string) $url);
+        if (! \is_array($parts) || ! isset($parts['scheme'], $parts['host']) || ! \in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            return null;
+        }
+
+        return strtolower($parts['scheme']) . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
+    }
+}

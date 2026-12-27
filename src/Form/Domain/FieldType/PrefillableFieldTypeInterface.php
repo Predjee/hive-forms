@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Domain\FieldType;
+
+use Yiggle\Hive\Shared\Domain\Types;
+
+/**
+ * The link is untrusted input: return only values the field itself could have produced.
+ *
+ * @phpstan-import-type Config from Types
+ * @api
+ */
+interface PrefillableFieldTypeInterface
+{
+    /**
+     * @param Config $config
+     * @return mixed the model value for the form field, or null when the link value is not acceptable
+     */
+    public function prefillValue(array $config, string $raw): mixed;
+}

@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yiggle\Hive\Form\Domain\Mail;
+
+/**
+ * @internal
+ */
+enum RegistrationMailType: string implements LifecycleMailTypeInterface
+{
+    case RegistrationCancelled = 'registration_cancelled';
+
+    #[\Override]
+    public function key(): string
+    {
+        return $this->value;
+    }
+
+    #[\Override]
+    public function isDelayed(): bool
+    {
+        return false;
+    }
+
+    #[\Override]
+    public function isAlwaysOn(): bool
+    {
+        return false;
+    }
+}
